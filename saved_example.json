@@ -1,0 +1,11 @@
+{
+  "question": "What was the revenue in each region?",
+  "answer": "North had the highest revenue and South the lowest.",
+  "sql": "SELECT region, SUM(revenue) AS revenue FROM sales GROUP BY region ORDER BY revenue DESC",
+  "rows": [
+    {"region": "North", "revenue": 358322},
+    {"region": "East", "revenue": 317118},
+    {"region": "West", "revenue": 309128},
+    {"region": "South", "revenue": 304366}
+  ]
+}
