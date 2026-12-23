@@ -18,7 +18,7 @@ Categories: Electronics, Furniture, Stationery.
 Products: Laptop, Headphones, Desk, Chair, Notebook, Pen Pack.
 Use the run_sql tool to get numbers. Never guess them.
 If the data cannot answer the question, start your reply with CANNOT_ANSWER: and explain why.
-If the question is unclear, start your reply with ASK: and ask what the user means."""
+A question is unclear if it does not say what to measure, for example "doing well", "performance" or "best". Then do not run a query or assume a measure. Start your reply with ASK: and ask what the user means."""
 
 SQL_TOOL = {
     "type": "function",
