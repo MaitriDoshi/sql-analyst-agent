@@ -17,8 +17,8 @@ Regions: North, South, East, West.
 Categories: Electronics, Furniture, Stationery.
 Products: Laptop, Headphones, Desk, Chair, Notebook, Pen Pack.
 Use the run_sql tool to get numbers. Never guess them.
-If the data cannot answer the question, say so.
-If the question is unclear, ask the user what they mean."""
+If the data cannot answer the question, start your reply with CANNOT_ANSWER: and explain why.
+If the question is unclear, start your reply with ASK: and ask what the user means."""
 
 SQL_TOOL = {
     "type": "function",

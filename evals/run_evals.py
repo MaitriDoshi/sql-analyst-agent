@@ -1,15 +1,48 @@
 import json
+import re
+import sys
+import time
 from pathlib import Path
 
-from make_data import ensure_database
-from safety import run_query
+from agent import AgentError, ask
 
-QUESTIONS = json.loads(Path(__file__).with_name("questions.json").read_text())
+FOLDER = Path(__file__).parent
+QUESTIONS = json.loads((FOLDER / "questions.json").read_text())
 
-ensure_database()
+
+def passed(expected, result):
+    answer = result["answer"].strip(" *\n")
+    if expected in ("CANNOT_ANSWER", "ASK"):
+        return answer.startswith(expected)
+    if answer.startswith(("CANNOT_ANSWER", "ASK")) or not result["sql"]:
+        return False
+    if expected.isdigit():
+        pattern = rf"(?<![\d.]){expected}(?!\d|\.[1-9])"
+        return re.search(pattern, answer.replace(",", "")) is not None
+    return expected.lower() in answer.lower()
+
+
+label = sys.argv[1] if len(sys.argv) > 1 else "unnamed run"
+score = 0
+failed = []
+
 for number, item in enumerate(QUESTIONS, start=1):
-    print(f"\n{number}. {item['question']}")
-    print("   Expected:", item["expected"])
-    if item["check_sql"]:
-        _, rows, _ = run_query(item["check_sql"])
-        print("   Database:", rows[0][0])
+    try:
+        result = ask(item["question"])
+    except AgentError as error:
+        print(f"Stopped at question {number}: {error}")
+        sys.exit("Run incomplete, so no score was recorded.")
+
+    ok = passed(item["expected"], result)
+    score += ok
+    print(number, "PASS" if ok else "FAIL", item["question"])
+    if not ok:
+        failed.append(number)
+        print("   Answer:", result["answer"])
+        print("   SQL:", result["sql"])
+    time.sleep(10)  # stay under the per-minute limit
+
+line = f"- {label}: {score}/{len(QUESTIONS)} passed, failed: {failed}"
+print(line)
+with open(FOLDER / "log.md", "a", encoding="utf-8") as log:
+    log.write(line + "\n")

@@ -12,7 +12,8 @@ if st.button("Ask") and question.strip():
     except AgentError as error:
         st.error(str(error))
     else:
-        st.write(result["answer"].replace("$", "\\$"))
+        answer = result["answer"].removeprefix("CANNOT_ANSWER:").removeprefix("ASK:")
+        st.write(answer.strip().replace("$", "\\$"))
         if result["sql"]:
             st.code(result["sql"], language="sql")
         if result["columns"]:
