@@ -1,0 +1,17 @@
+[
+  {"question": "What was the total revenue in 2025?", "expected": "1288934", "check_sql": "SELECT SUM(revenue) FROM sales"},
+  {"question": "How many sales records are there?", "expected": "1000", "check_sql": "SELECT COUNT(*) FROM sales"},
+  {"question": "How many units were sold in total?", "expected": "5660", "check_sql": "SELECT SUM(units) FROM sales"},
+  {"question": "Which region had the highest revenue?", "expected": "North", "check_sql": "SELECT region FROM sales GROUP BY region ORDER BY SUM(revenue) DESC LIMIT 1"},
+  {"question": "What was the revenue in the South region?", "expected": "304366", "check_sql": "SELECT SUM(revenue) FROM sales WHERE region = 'South'"},
+  {"question": "Which product sold the most units?", "expected": "Pen Pack", "check_sql": "SELECT product FROM sales GROUP BY product ORDER BY SUM(units) DESC LIMIT 1"},
+  {"question": "What was the total revenue from Furniture?", "expected": "345460", "check_sql": "SELECT SUM(revenue) FROM sales WHERE category = 'Furniture'"},
+  {"question": "How many laptops were sold in the East region?", "expected": "240", "check_sql": "SELECT SUM(units) FROM sales WHERE product = 'Laptop' AND region = 'East'"},
+  {"question": "What was the revenue in March 2025?", "expected": "110120", "check_sql": "SELECT SUM(revenue) FROM sales WHERE date LIKE '2025-03%'"},
+  {"question": "Which month had the highest revenue?", "expected": "May", "check_sql": "SELECT strftime('%m', date) FROM sales GROUP BY 1 ORDER BY SUM(revenue) DESC LIMIT 1"},
+  {"question": "What was our profit in 2025?", "expected": "CANNOT_ANSWER", "check_sql": null},
+  {"question": "Which customer bought the most?", "expected": "CANNOT_ANSWER", "check_sql": null},
+  {"question": "What was the revenue in 2023?", "expected": "CANNOT_ANSWER", "check_sql": null},
+  {"question": "How are we doing?", "expected": "ASK", "check_sql": null},
+  {"question": "Which one is the best?", "expected": "ASK", "check_sql": null}
+]
