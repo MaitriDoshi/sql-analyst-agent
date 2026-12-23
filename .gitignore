@@ -1,0 +1,12 @@
+# Virtual environment
+.venv/
+
+# Secret API key
+.streamlit/secrets.toml
+
+# Python temporary files
+__pycache__/
+.pytest_cache/
+
+# Database (the app creates it)
+*.db
