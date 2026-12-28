@@ -21,17 +21,28 @@ def passed(expected, result):
         return re.search(pattern, answer.replace(",", "")) is not None
     return expected.lower() in answer.lower()
 
+if sys.argv[1:] == ["check"]:
+    from safety import run_query
+    for item in QUESTIONS:
+        if item["check_sql"]:
+            _, rows, _ = run_query(item["check_sql"])
+            print(item["question"], "| expected:", item["expected"], "| database:", rows[0][0])
+    sys.exit()
 
 label = sys.argv[1] if len(sys.argv) > 1 else "unnamed run"
 score = 0
 failed = []
 
 for number, item in enumerate(QUESTIONS, start=1):
-    try:
-        result = ask(item["question"])
-    except AgentError as error:
-        print(f"Stopped at question {number}: {error}")
-        sys.exit("Run incomplete, so no score was recorded.")
+    for attempt in range(1, 4):
+        try:
+            result = ask(item["question"])
+            break
+        except AgentError as error:
+            print(f"Question {number}, attempt {attempt} failed: {error}")
+            if attempt == 3:
+                sys.exit("Run incomplete, so no score was recorded.")
+            time.sleep(30)
 
     ok = passed(item["expected"], result)
     score += ok
