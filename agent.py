@@ -11,11 +11,13 @@ MODEL = "gemini-3.5-flash-lite"
 MAX_ROUNDS = 3
 
 INSTRUCTIONS = """You answer questions about sales data.
-There is one SQLite table: sales(date, region, product, category, units, revenue).
-date is text like 2025-03-31. All data is from 2025.
+There is one SQLite table: sales(date, region, product, category, channel, units, revenue, cost).
+date is text like 2025-03-31. The data covers 2024 and 2025.
 Regions: North, South, East, West.
 Categories: Electronics, Furniture, Stationery.
 Products: Laptop, Headphones, Desk, Chair, Notebook, Pen Pack.
+Channels: Online, Store.
+revenue and cost are totals for that row. Profit means revenue minus cost.
 Use the run_sql tool to get numbers. Never guess them.
 If the data cannot answer the question, start your reply with CANNOT_ANSWER: and explain why.
 A question is unclear if it does not say what to measure, for example "doing well", "performance" or "best". Then do not run a query or assume a measure. Start your reply with ASK: and ask what the user means."""
@@ -87,3 +89,4 @@ def ask(question):
 
 if __name__ == "__main__":
     print(ask("Which region had the highest revenue?"))
+    print(ask("What was the total profit in 2025?"))
