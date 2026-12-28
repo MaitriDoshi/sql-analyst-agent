@@ -1,11 +1,11 @@
 {
   "question": "What was the revenue in each region?",
-  "answer": "North had the highest revenue and South the lowest.",
+  "answer": "West had the highest revenue and North the lowest.",
   "sql": "SELECT region, SUM(revenue) AS revenue FROM sales GROUP BY region ORDER BY revenue DESC",
   "rows": [
-    {"region": "North", "revenue": 358322},
-    {"region": "East", "revenue": 317118},
-    {"region": "West", "revenue": 309128},
-    {"region": "South", "revenue": 304366}
+    {"region": "West", "revenue": 1646622},
+    {"region": "South", "revenue": 1541560},
+    {"region": "East", "revenue": 1496930},
+    {"region": "North", "revenue": 1441396}
   ]
 }

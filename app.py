@@ -1,22 +1,23 @@
 import json
+import time
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
 from agent import AgentError, ask
 from make_data import ensure_database
 from safety import run_query
 
-st.set_page_config(page_title="SQL Analyst Agent", page_icon="📊", layout="wide")
+st.set_page_config(page_title="SQL Analyst", page_icon=":material/analytics:", layout="wide")
 ensure_database()
+st.session_state.setdefault("history", [])
+st.session_state.setdefault("current", None)
 
-EXAMPLES = [
-    "Which region had the highest revenue?",
-    "What was the revenue in each month?",
-    "How many units of each product were sold?",
-    "What was our profit?",
-]
+EXAMPLES = ["Revenue by region", "Monthly revenue in 2025",
+            "Revenue share by category", "Top products by profit"]
 
 
 @st.cache_data
@@ -25,113 +26,216 @@ def load_sales():
     return pd.DataFrame(rows, columns=columns)
 
 
-def draw_chart(df):
-    """Chart results that have one label column and one number column."""
+def has_key():
+    try:
+        return bool(st.secrets["GEMINI_API_KEY"])
+    except Exception:
+        return False
+
+
+def header(title):
+    st.subheader(title)
+    a, b, _ = st.columns([1, 1, 4])
+    a.badge("Dataset ready", icon=":material/database:", color="green")
+    if has_key():
+        b.badge("API key set", icon=":material/key:", color="blue")
+    else:
+        b.badge("Demo mode", icon=":material/visibility:", color="orange")
+
+
+def chart(df, title):
     if len(df) < 2 or df.shape[1] != 2 or not pd.api.types.is_numeric_dtype(df.iloc[:, 1]):
         return
-    data = df.set_axis(["label", "value"], axis=1)
-    name = df.columns[0].lower()
-    chart = st.line_chart if "month" in name or "date" in name else st.bar_chart
-    chart(data, x="label", y="value", x_label=df.columns[0], y_label=df.columns[1])
+    label, value = df.columns
+    name = label.lower()
+    if any(word in name for word in ("month", "date", "year")):
+        fig = px.line(df.sort_values(label), x=label, y=value, markers=True)
+        fig.update_xaxes(type="category")
+    elif "category" in name and len(df) <= 6 and (df[value] > 0).all():
+        fig = px.pie(df, names=label, values=value, hole=0.6)
+    else:
+        fig = px.bar(df.sort_values(value), x=value, y=label, orientation="h")
+    fig.update_layout(title=title, height=360, margin=dict(l=10, r=10, t=50, b=10))
+    st.plotly_chart(fig)
 
 
-def show_result(result, number):
-    answer = result["answer"]
-    if answer.startswith("CANNOT_ANSWER:"):
-        st.warning("The data can't answer this.")
-    elif answer.startswith("ASK:"):
-        st.info("I need a bit more detail. Ask the full question again.")
-    answer = answer.removeprefix("CANNOT_ANSWER:").removeprefix("ASK:")
-    st.write(answer.strip().replace("$", "\\$"))
-
-    if result["columns"]:
-        names = result["columns"]
-        if len(set(names)) < len(names):
-            names = [f"{name} ({i + 1})" for i, name in enumerate(names)]
-        df = pd.DataFrame(result["rows"], columns=names)
-        left, right = st.columns(2)
-        with left:
+def show(entry):
+    result = entry["result"]
+    left, right = st.columns([2, 3], gap="large")
+    with left:
+        with st.container(border=True):
+            st.markdown("**Pipeline**")
+            st.write(":material/check_circle: Question received")
+            if result["sql"]:
+                st.write(":material/check_circle: SQL generated")
+                if result["columns"]:
+                    st.write(":material/check_circle: Passed safety checks and executed")
+                else:
+                    st.write(":material/error: Query was blocked or failed")
+            else:
+                st.write(":material/remove_circle: No query was needed")
+        if result["sql"]:
+            st.markdown("**SQL**")
+            st.code(result["sql"], language="sql", line_numbers=True)
+    with right:
+        answer = result["answer"].removeprefix("CANNOT_ANSWER:").removeprefix("ASK:")
+        with st.container(border=True):
+            st.markdown(f"**{entry['status']}**")
+            st.write(answer.strip().replace("$", "\\$"))
+        a, b = st.columns(2)
+        a.metric("Total response time", f"{entry['seconds']:.1f} s", border=True)
+        b.metric("Rows returned", len(result["rows"] or []), border=True)
+        if result["rows"]:
+            df = pd.DataFrame(result["rows"], columns=result["columns"])
+            if df.shape == (1, 1):
+                value = df.iat[0, 0]
+                text = f"{value:,}" if isinstance(value, (int, float)) else str(value)
+                st.metric(df.columns[0], text, border=True)
+            chart(df, entry["question"])
             st.dataframe(df, hide_index=True)
-            st.download_button("Download CSV", df.to_csv(index=False),
-                               "result.csv", key=f"download{number}")
-        with right:
-            draw_chart(df)
-    if result["cut_off"]:
-        st.warning("Only the first 100 rows are shown.")
-    if result["sql"]:
-        st.caption("SQL used")
-        st.code(result["sql"], language="sql")
-
-
-sales = load_sales()
-st.session_state.setdefault("history", [])
-
-with st.sidebar:
-    st.header("About the data")
-    st.write("Made-up sales records from 2025.")
-    st.write("**Regions:** North, South, East, West")
-    st.write("**Categories:** Electronics, Furniture, Stationery")
-    st.write("**Not included:** profit, cost, customers")
-    if st.button("Clear chat"):
-        st.session_state.history = []
-
-st.title("📊 SQL Analyst Agent")
-st.write("Ask about sales in plain English. See the answer, chart and SQL.")
-
-ask_tab, dash_tab, saved_tab = st.tabs(["💬 Ask", "📈 Dashboard", "📌 Saved example"])
-
-with ask_tab:
-    st.caption("Try one, or type your own. Each question is answered on its own.")
+            st.download_button("Download CSV", df.to_csv(index=False), "result.csv",
+                               icon=":material/download:")
+        if result["cut_off"]:
+            st.warning("Only the first 100 rows are shown.")
+def data_guide():
+    """Explain the data and offer clickable questions."""
+    sales = load_sales()
     picked = None
-    for column, example in zip(st.columns(len(EXAMPLES)), EXAMPLES):
-        if column.button(example):
-            picked = example
 
-    for number, (question, result) in enumerate(st.session_state.history):
-        with st.chat_message("user"):
-            st.write(question)
-        with st.chat_message("assistant"):
-            show_result(result, number)
+    with st.expander("New here? See what you can ask",
+                     expanded=st.session_state.current is None):
+        st.write(f"This is made-up sales data with **{len(sales):,} records** "
+                 "from 2024 and 2025. Each row is one sale.")
+        st.markdown(
+            f"""
+| You can ask about | Choices |
+|---|---|
+| Where | {", ".join(sorted(sales["region"].unique()))} |
+| What | {", ".join(sorted(sales["product"].unique()))} |
+| Groups | {", ".join(sorted(sales["category"].unique()))} |
+| How it sold | {", ".join(sorted(sales["channel"].unique()))} |
+| Measures | units, revenue, cost, profit |
+""")
+        st.caption("Not available: customers, salespeople, discounts or forecasts.")
 
-    question = st.chat_input("Ask a question about 2025 sales") or picked
+        groups = {
+            "Compare": ["Revenue by region", "Profit by channel"],
+            "Trends": ["Monthly revenue in 2025", "Revenue in 2024 and 2025"],
+            "Rankings": ["Top products by profit", "Units sold by product"],
+        }
+        for column, (title, questions) in zip(st.columns(3), groups.items()):
+            column.markdown(f"**{title}**")
+            for question in questions:
+                if column.button(question):
+                    picked = question
+
+        st.caption("Tip: say what to measure, where and when. "
+                   "Example: Furniture profit in the West in 2025")
+    return picked
+
+def analysis_page():
+    header("New analysis")
+    picked = data_guide()
+    with st.form("query"):
+        typed = st.text_input("Ask about 2024 and 2025 sales")
+        run = st.form_submit_button("Run analysis", type="primary",
+                                    icon=":material/play_arrow:")
+    question = picked or (typed.strip() if run else "")
+
     if question:
+        start = time.perf_counter()
+        entry = {"question": question, "result": None, "status": "Failed",
+                 "time": datetime.now().strftime("%H:%M:%S")}
         try:
-            with st.spinner("Writing and checking SQL..."):
+            with st.spinner("Generating, checking and running SQL..."):
                 result = ask(question)
         except AgentError as error:
+            st.session_state.current = None
             st.error(str(error))
         else:
-            st.session_state.history.append((question, result))
-            st.rerun()
+            answer = result["answer"]
+            if answer.startswith("ASK"):
+                entry["status"] = "Needs more detail"
+            elif answer.startswith("CANNOT_ANSWER"):
+                entry["status"] = "Not in the data"
+            elif result["columns"]:
+                entry["status"] = "Answered"
+            else:
+                entry["status"] = "No result"
+            entry["result"] = result
+            st.session_state.current = entry
+        entry["seconds"] = time.perf_counter() - start
+        st.session_state.history.insert(0, entry)
 
-with dash_tab:
-    first, second = st.columns(2)
-    regions = sorted(sales["region"].unique())
-    categories = sorted(sales["category"].unique())
-    chosen_regions = first.multiselect("Region", regions, default=regions)
-    chosen_categories = second.multiselect("Category", categories, default=categories)
-    view = sales[sales["region"].isin(chosen_regions) & sales["category"].isin(chosen_categories)]
+    if st.session_state.current:
+        show(st.session_state.current)
+    elif not question:
+        st.info("Choose an example or type a question to begin.")
 
-    if view.empty:
-        st.info("Choose at least one region and one category.")
-    else:
-        a, b, c = st.columns(3)
-        a.metric("Revenue", f"${view['revenue'].sum():,}", border=True)
-        b.metric("Units sold", f"{view['units'].sum():,}", border=True)
-        c.metric("Sales records", f"{len(view):,}", border=True)
 
-        st.subheader("Revenue by month")
-        st.line_chart(view.groupby(view["date"].str[:7])["revenue"].sum())
-        left, right = st.columns(2)
-        left.subheader("Revenue by product")
-        left.bar_chart(view.groupby("product")["revenue"].sum())
-        right.subheader("Revenue by region")
-        right.bar_chart(view.groupby("region")["revenue"].sum())
+def history_page():
+    header("Query history")
+    st.caption("This session only. It is cleared when you refresh the page.")
+    if not st.session_state.history:
+        st.info("No questions yet.")
+        return
+    table = pd.DataFrame([{
+        "Time (server)": e["time"], "Question": e["question"], "Status": e["status"],
+        "Seconds": round(e["seconds"], 1),
+        "SQL": e["result"]["sql"] if e["result"] else None,
+    } for e in st.session_state.history])
+    search = st.text_input("Search questions")
+    statuses = st.multiselect("Status", sorted(table["Status"].unique()))
+    if search:
+        table = table[table["Question"].str.contains(search, case=False, regex=False)]
+    if statuses:
+        table = table[table["Status"].isin(statuses)]
+    st.dataframe(table, hide_index=True)
 
-with saved_tab:
-    st.caption("A saved example, not live. It works without the API.")
+
+def data_page():
+    header("Dataset explorer")
+    sales = load_sales()
+    cards = st.columns(4)
+    cards[0].metric("Records", f"{len(sales):,}", border=True)
+    cards[1].metric("Regions", sales["region"].nunique(), border=True)
+    cards[2].metric("Products", sales["product"].nunique(), border=True)
+    cards[3].metric("Categories", sales["category"].nunique(), border=True)
+    st.caption(f"Made-up data from {sales['date'].min()} to {sales['date'].max()}")
+
+    monthly = sales.groupby(sales["date"].str[:7].rename("month"))["revenue"].sum()
+    chart(monthly.reset_index(), "Revenue by month")
+    a, b = st.columns(2)
+    with a:
+        chart(sales.groupby("category")["revenue"].sum().reset_index(), "Revenue by category")
+    with b:
+        chart(sales.groupby("region")["revenue"].sum().reset_index(), "Revenue by region")
+
+    st.markdown("**Columns**")
+    st.dataframe(pd.DataFrame({"Column": sales.columns,
+                               "Type": sales.dtypes.astype(str).values}), hide_index=True)
+    st.markdown("**Statistics**")
+    st.dataframe(sales.describe())
+    st.markdown("**Preview**")
+    st.dataframe(sales.head(20), hide_index=True)
+
+
+def saved_page():
+    header("Saved examples")
+    st.badge("Saved demo, not live", color="orange")
     example = json.loads(Path(__file__).with_name("saved_example.json").read_text())
-    st.write("**Question:**", example["question"])
-    st.write(example["answer"])
-    st.dataframe(example["rows"], hide_index=True)
-    st.code(example["sql"], language="sql")
+    with st.container(border=True):
+        st.markdown(f"**{example['question']}**")
+        st.write(example["answer"])
+        chart(pd.DataFrame(example["rows"]), "Revenue by region")
+        st.dataframe(example["rows"], hide_index=True)
+        st.code(example["sql"], language="sql")
+
+
+st.sidebar.markdown("### SQL Analyst")
+st.navigation([
+    st.Page(analysis_page, title="New Analysis", icon=":material/add_chart:", url_path="analysis"),
+    st.Page(history_page, title="Query History", icon=":material/history:", url_path="history"),
+    st.Page(data_page, title="Dataset Explorer", icon=":material/table:", url_path="data"),
+    st.Page(saved_page, title="Saved Examples", icon=":material/bookmark:", url_path="saved"),
+]).run()

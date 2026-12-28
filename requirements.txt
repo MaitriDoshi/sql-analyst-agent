@@ -1,3 +1,4 @@
 pytest
 google-genai
 streamlit
+plotly
