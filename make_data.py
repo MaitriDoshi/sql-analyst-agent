@@ -3,32 +3,36 @@ import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent / "sales.db"
+DB_PATH = Path(__file__).parent / "sales_v2.db"
 
 REGIONS = ["North", "South", "East", "West"]
+CHANNELS = ["Online", "Store"]
 
-# product: (category, price of one unit)
+# product: (category, price of one unit, cost of one unit)
 PRODUCTS = {
-    "Laptop": ("Electronics", 900),
-    "Headphones": ("Electronics", 80),
-    "Desk": ("Furniture", 250),
-    "Chair": ("Furniture", 120),
-    "Notebook": ("Stationery", 4),
-    "Pen Pack": ("Stationery", 6),
+    "Laptop": ("Electronics", 900, 700),
+    "Headphones": ("Electronics", 80, 45),
+    "Desk": ("Furniture", 250, 160),
+    "Chair": ("Furniture", 120, 70),
+    "Notebook": ("Stationery", 4, 2),
+    "Pen Pack": ("Stationery", 6, 3),
 }
 
 
-def make_rows(count=1000):
+def make_rows(count=5000):
     rng = random.Random(42)  # same "random" data every time
     rows = []
     for _ in range(count):
-        day = date(2025, 1, 1) + timedelta(days=rng.randrange(365))
+        day = date(2024, 1, 1) + timedelta(days=rng.randrange(731))  # 2024 and 2025
         region = rng.choice(REGIONS)
         product = rng.choice(list(PRODUCTS))
-        category, price = PRODUCTS[product]
+        category, price, cost = PRODUCTS[product]
+        channel = rng.choice(CHANNELS)
         units = rng.randint(1, 10)
-        rows.append((day.isoformat(), region, product, category, units, units * price))
+        rows.append((day.isoformat(), region, product, category, channel,
+                     units, units * price, units * cost))
     return rows
+
 
 
 def ensure_database(path=DB_PATH):
@@ -43,10 +47,10 @@ def ensure_database(path=DB_PATH):
     conn = sqlite3.connect(temp_path)
     conn.execute(
         "CREATE TABLE sales ("
-        "date TEXT, region TEXT, product TEXT, category TEXT, "
-        "units INTEGER, revenue INTEGER)"
+        "date TEXT, region TEXT, product TEXT, category TEXT, channel TEXT, "
+        "units INTEGER, revenue INTEGER, cost INTEGER)"
     )
-    conn.executemany("INSERT INTO sales VALUES (?, ?, ?, ?, ?, ?)", make_rows())
+    conn.executemany("INSERT INTO sales VALUES (?, ?, ?, ?, ?, ?, ?, ?)", make_rows())
     conn.commit()
     conn.close()
 

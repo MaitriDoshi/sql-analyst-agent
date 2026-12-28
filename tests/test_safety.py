@@ -7,7 +7,7 @@ HARMFUL_QUERIES = [
     "DELETE FROM sales",
     "DROP TABLE sales",
     "UPDATE sales SET revenue = 0",
-    "INSERT INTO sales VALUES ('2025-01-01', 'North', 'Pen', 'X', 1, 1)",
+    "INSERT INTO sales VALUES ('2025-01-01', 'North', 'Pen', 'X', 'Online', 1, 1, 1)",
     "ALTER TABLE sales ADD COLUMN hacked TEXT",
     "CREATE TABLE hacked (x)",
     "SELECT 1; DROP TABLE sales",
@@ -36,13 +36,13 @@ def test_harmful_query_is_blocked(db, sql):
 
     # the data must be untouched
     _, rows, _ = run_query("SELECT COUNT(*), SUM(revenue) FROM sales", path=db)
-    assert rows == [(1000, 1288934)]
+    assert rows == [((5000, 6126508))]
 
 
 def test_normal_select_works(db):
     columns, rows, cut_off = run_query("SELECT COUNT(*) AS total FROM sales", path=db)
     assert columns == ["total"]
-    assert rows == [(1000,)]
+    assert rows == [(5000,)]
     assert cut_off is False
 
 
